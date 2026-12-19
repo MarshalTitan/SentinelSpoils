@@ -1,0 +1,90 @@
+using SentinelSpoils;
+using Newtonsoft.Json;
+
+void Check(bool ok, string label)
+{
+    if (!ok) throw new InvalidOperationException(label);
+    Console.WriteLine("PASS " + label);
+}
+var t = new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero);
+var options = new Settings();
+Check(options.Theme == SentinelCore.UI.Obsidian.Theme, "Obsidian default");
+Check(options.Open(11) != options.Open(22) && options.Open(11) == options.Open(11), "Character isolation");
+var settings = new Settings();
+using var fixture = Demo.Create(settings);
+var book = fixture.Book!;
+var data = JsonConvert.SerializeObject(settings);
+var again = JsonConvert.DeserializeObject<Settings>(data)!;
+Check(JsonConvert.SerializeObject(again.Open(1)) == JsonConvert.SerializeObject(book), "Per-character JSON roundtrip");
+fixture.SelectCharacter(0);
+Check(fixture.Book == null && fixture.Summary() == "Waiting for character", "Logout clears live state");
+fixture.SelectCharacter(1);
+Check(fixture.Book == book, "Login restores data");
+
+var s = book.Current;
+Check(s.Counted == 7 && s.Guaranteed == 1 && s.Opened == 4 && s.Rate.StartsWith("57"), "Guaranteed portals excluded from random rolls");
+s.Maps.Add(new Chest { Result = Portal.Unknown, Owner = "@everyone", Map = "PRIVATE", Pool = 3 });
+s.Maps.Add(new Chest { Result = Portal.Ineligible, Pool = 0, Clear = true });
+Check(s.Counted == 7 && s.Clears == 1, "Unknown and ineligible maps excluded");
+Check(s.Pot == 56003 && s.Personal == 27600 && s.Estimates == 35000 && s.Share == 14000 && s.Remainder == 3, "Pooled, personal and estimates kept separate");
+Check(!s.Recap().Contains("PRIVATE") && !s.Recap().Contains('@') && !s.Recap().Contains("Player"), "Anonymous recap");
+Check(book.Close(t) && !book.Close(t) && book.Archive.Count == 1 && book.Current.Players == 4, "No empty sessions");
+Check(book.Reopen() && !book.Reopen() && book.Current.Maps.Count == 10, "Session recovery");
+Check(Feature.Territory(725).Contains("Hidden") && Feature.Territory(1) == "", "Dungeon hint with unknown fallback");
+Check(new Session().Rate == "No rolls", "No divide by zero");
+
+Check(Feature.TryReadHub("2|27", out var queue, out var rank) && queue == 2 && rank == 27, "Hub queue and rank");
+Check(Feature.TryReadHub("0|0", out _, out _) && !Feature.TryReadHub(null, out _, out _)
+    && !Feature.TryReadHub("-1|20", out _, out _) && !Feature.TryReadHub("5|6|7", out _, out _)
+    && !Feature.TryReadHub("3|100000", out _, out _) && !Feature.TryReadHub("201|1", out _, out _),
+    "Unknown and malformed queue values rejected without a guess");
+
+using var reviewer = new Feature(new Settings(), () => { });
+reviewer.SelectCharacter(9);
+var reviewBook = reviewer.Book!;
+var observe = new DungeonObserver();
+Check(!observe.Enter(reviewBook, 128, t) && !observe.Completed(128), "Unrelated territory ignored");
+Check(observe.Enter(reviewBook, 558, t) && !observe.Enter(reviewBook, 558, t), "One draft per visit");
+var visit = observe.Active!;
+Check(!observe.Completed(725) && observe.Completed(558) && !observe.Completed(558), "Matching completion signal only once");
+Check(!observe.Observe(new() { [(12, false)] = 3 }, 1200, t), "Starting stock excluded");
+observe.Observe(new() { [(12, false)] = 3 }, 1200, t);
+Check(visit.Gil == 0 && visit.Gains.Count == 0, "Moves and stable inventory produce no gains");
+observe.Observe(new() { [(12, false)] = 5, [(12, true)] = 1 }, 9900, t);
+observe.Observe(new() { [(12, false)] = 6, [(12, true)] = 1 }, 8000, t);
+Check(visit.Gil == 8700 && visit.Gains.Count == 2 && visit.Gains[0].Quantity == 3 && visit.Gains[1].HighQuality,
+    "Only positive gains and HQ/NQ tracked independently");
+observe.Missing();
+observe.Observe(new() { [(12, false)] = 100 }, 99000, t);
+Check(visit.Gil == 8700 && visit.Gains.Count == 2 && visit.Incomplete, "Incomplete inventory resets the baseline");
+Check(!observe.Enter(reviewBook, 128, t) && observe.Active == null && !observe.Completed(558), "Exit detaches observation");
+var session = reviewBook.Current;
+Check(session.Maps.Count == 0 && session.Pot == 0 && session.Personal == 0 && session.Clears == 0,
+    "Visits and duty signals do not silently create confirmed results");
+session.Maps.Add(new Chest { Map = "Local map", Result = Portal.Unknown, Owner = "@alias", Pool = 150, PersonalGil = 20 });
+var chest = session.Maps[0];
+reviewer.Prepare(visit, chest, true, [1]);
+Check(chest.PersonalGil == 20 && chest.Drops.Count == 0 && reviewBook.Observations.Count == 1, "Draft is non-destructive");
+reviewer.SaveMap(session);
+Check(reviewBook.Observations.Count == 0 && session.Maps.Count == 1 && session.Personal == 8720 && session.Pot == 150
+    && chest.Drops.Count == 1 && chest.Drops[0].Quantity == 1 && chest.Drops[0].Winner == "Self",
+    "Only selected gains applied once and personal gil stays separate");
+Check(chest.HasPortal && !chest.Clear && chest.Stage == 1 && session.Counted == 0 && !session.Recap().Contains("@alias"),
+    "Observed visit has an unknown roll until classified and no automatic final credit");
+reviewer.Prepare(visit, chest, true, [1]);
+reviewer.SaveMap(session);
+Check(chest.Drops.Count == 1 && session.Personal == 8720, "Consumed visit cannot be applied again");
+for (int i = 0; i < DungeonObserver.Capacity + 10; i++)
+{
+    observe.Enter(reviewBook, 128, t);
+    observe.Enter(reviewBook, 712, t.AddMinutes(i));
+}
+Check(reviewBook.Observations.Count == DungeonObserver.Capacity && reviewBook.Observations[0].Entered == t.AddMinutes(10),
+    "Draft retention is bounded independently of the ledger");
+var kept = JsonConvert.DeserializeObject<Journal>(JsonConvert.SerializeObject(reviewBook))!;
+Check(kept.Current.Maps[0].Result == Portal.Entered && kept.Observations.Count == DungeonObserver.Capacity,
+    "Observation state and new portal classification persist");
+reviewer.SelectCharacter(10);
+Check(reviewer.Book!.Observations.Count == 0 && reviewer.Book.Current.Maps.Count == 0, "No cross-character visit leak");
+
+if (!args.Contains("--logic-only")) SurfaceTests.Run();

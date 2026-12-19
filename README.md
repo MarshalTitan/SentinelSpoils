@@ -1,2 +1,40 @@
-# SentinelSpoils
-Treasure maps, dungeon progress, loot and party splits for the Sentinel ecosystem.
+# Sentinel Spoils
+
+Keep the map queue in Sentinel Hub. Use `/sspoils` for the chest and everything that follows. The plugin works independently.
+
+1. Select **Log a map** or type `/sspoils map`. Use a short owner alias and the map type. Pick the outcome once a chest opens. Use **Read Hub map** to copy the type of your currently deciphered map if Hub can identify it. The last queue count and addition signals are hints only. An unrelated or duplicated flag cannot create a loot entry.
+2. Use **Random portal** or **Guaranteed portal** for a portal. Enter the dungeon, highest floor or spin, route notes and final result. Use the current dungeon button in a recognized territory. The portal percentage counts only known random outcomes. Unknown, ineligible and guaranteed outcomes stay outside that denominator.
+3. Enter your personal gil separately from pooled proceeds. Under **Loot**, select the map, record items, quantity, winner alias and optional estimated unit price. Mark rare drops and missing collectibles yourself. **Edit** can correct a recipient, amount or estimate or remove an individual drop. Estimates are timestamped and excluded from the split. Loot and prices are user-confirmed.
+4. Use **Party split** to divide the pool among one to eight participants. The remainder stays visible. Copy the numerical summary to your clipboard for review. The plugin never posts it.
+5. Use **Edit** for corrections or **Undo map** for the last chest. Restore an undone chest before creating another one or changing characters. End the session twice to confirm. History preserves sessions and aggregates map and dungeon results. Reopen the most recent session while the current one is empty.
+
+The local configuration contains the aliases and notes you type. Use fictional labels for screenshots. The plugin makes no predictions about random doors and never transfers gil or items.
+
+## Review a treasure dungeon
+
+Open **Observations** with `/sspoils review`. Watching starts enabled per character. The plugin recognizes entry into ten treasure dungeon territories and records matching duty completion signals. Inside those territories, it takes a starting inventory reading and checks for changes at most once per second after inventory events. The four main bags are combined before comparing quantities, keeping HQ and NQ separate. Personal gil gains use the currency container when available.
+
+1. Leave the dungeon or pause watching before review. Select a visit and a destination. Use a new entry or attach to an existing map with a portal or unknown outcome.
+2. Select only the gains you recognize as rewards. **Add gil to personal** is optional. Leave it off if you recorded those payments already. The figure never increases the shared pool.
+3. Choose **Review map**. Confirm the dungeon, map type, owner, stages and outcome. An observed portal starts as **Portal · roll unknown** unless you already classified the map. Enter the actual random or guaranteed result when known. An entry starts at stage one. Confirm further floors, roulette spins and final clears manually. A completion signal on its own cannot distinguish all ending conditions.
+4. **Save map** or **Apply edits** commits the review. **Cancel** leaves the visit available. Selected gains are marked **Self**. Record other players’ drops and aliases in **Loot**.
+
+A visit is a draft. Drafts remain separate from all statistics, history and recaps. The latest 24 visits are stored per character, with up to 128 different item and quality combinations per visit. Changing character or reloading inside a dungeon can split a visit. Review each portion against the same recorded chest. Pausing stops new observations without deleting existing drafts.
+
+Inventory changes do not establish the source of a reward. Unrelated gains can appear. Gains before the baseline, during a partial reading or between the final sample and exit can be missed. Spending or consuming items in the same sample can reduce a gain. Confirm all quantities before saving. This build does not read chat for recipient names or claim ownership from a flag.
+
+**Hub integration.** The optional read-only `Sentinel.SentinelHub.Treasure.v1` call returns the queue count and current map rank on a button press. It does not share coordinates or owner identities. If Hub is absent, older or has Treasure Maps disabled, all ledger functions remain available. Queue changes never add a chest, open a flag or remove a map through Spoils.
+
+## Build and verification
+
+Use .NET 10, Dalamud API 15 and the pinned SentinelCore packages. Set `DALAMUD_HOME` if the Dalamud dev libraries are outside the default Windows directory. Run these commands from this project on a Windows build host.
+
+```sh
+python .github/package.py prepare
+dotnet restore tests/Tests.csproj --locked-mode
+dotnet build tests/Tests.csproj -c Release --no-restore
+dotnet run --project tests/Tests.csproj -c Release --no-build
+python .github/package.py check
+```
+
+The pinned package digests are checked against the embedded libraries. Test data is excluded from the release assembly. The plugin includes its Core libraries. The main command, plugin installer controls and appearance panel use the shared companion host. Modern 3 Obsidian is the default and Modern 2 is selectable. The local summary endpoint is `Sentinel.SentinelSpoils.Summary.v1`.
