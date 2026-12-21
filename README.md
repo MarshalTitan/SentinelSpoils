@@ -38,3 +38,7 @@ python .github/package.py check
 ```
 
 The pinned package digests are checked against the embedded libraries. Test data is excluded from the release assembly. The plugin includes its Core libraries. The main command, plugin installer controls and appearance panel use the shared companion host. Modern 3 Obsidian is the default and Modern 2 is selectable. The local summary endpoint is `Sentinel.SentinelSpoils.Summary.v1`.
+
+## Local dashboard and diagnostics
+
+Hub shows map and portal totals, loot units, pooled gil and personal gil for the current session. Estimated sale prices remain separate. Rewind can record typed map changes, loot updates, session completion and save failures. No names, labels or amounts are added to those signals. Both plugins are optional.

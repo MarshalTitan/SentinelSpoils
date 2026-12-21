@@ -81,7 +81,20 @@ internal sealed partial class Feature
         if (args.Equals("review", StringComparison.OrdinalIgnoreCase)) settings.Page = 5;
         return false;
     }
-    private string Describe(Journal j) => $"{j.Current.Maps.Count} maps · {j.Current.Maps.Count(m => m.HasPortal)} portals\n{j.Current.Clears} clears · {j.Current.Pot:N0} pooled gil";
+    // Keep estimates out of proceeds. Hub receives quantities, never item labels or recipients.
+    internal static string Describe(Journal j)
+    {
+        var session = j.Current;
+        long loot = 0;
+        int portals = 0;
+        foreach (var chest in session.Maps)
+        {
+            if (chest.HasPortal) portals++;
+            foreach (var drop in chest.Drops) loot += Math.Max(0, drop.Quantity);
+        }
+        return $"Maps {session.Maps.Count} · Portals {portals} · Clears {session.Clears} · Loot {loot}\n" +
+               $"{session.Pot:N0} pooled · {session.Personal:N0} personal gil";
+    }
     private void ResetForm()
     {
         editing = null;
@@ -156,11 +169,11 @@ internal sealed partial class Feature
         }
         else if (removed == null && s.Maps.Count > 0 && c.Button("undo", "Undo map", 0, bottom, 172, 44))
         {
-            removed = s.Maps[^1]; s.Maps.RemoveAt(s.Maps.Count - 1); offset = 0; ResetForm(); end = false; Changed("Last map removed. Restore it before logging another.");
+            removed = s.Maps[^1]; s.Maps.RemoveAt(s.Maps.Count - 1); diagnostics?.Emit(SignalKind.MapRemoved); offset = 0; ResetForm(); end = false; Changed("Last map removed. Restore it before logging another.");
         }
         if (s.Maps.Count > 0 && c.Button("close", end ? "Confirm end" : "End session", c.Width - 192, bottom, 190, 44, color: end ? Gold : Ink))
         {
-            if (end) { book.Close(Clock()); Fresh(); settings.Page = 4; Changed("Session saved to history."); }
+            if (end) { book.Close(Clock()); diagnostics?.Emit(SignalKind.ActivityCompleted); Fresh(); settings.Page = 4; Changed("Session saved to history."); }
             else end = true;
         }
         if (book.Observations.Count > 0)
@@ -220,7 +233,8 @@ internal sealed partial class Feature
             m.Stage = m.HasPortal ? stage : 0; m.Clear = m.HasPortal && clear == 1;
             m.Dungeon = m.HasPortal ? (string.IsNullOrWhiteSpace(dungeon) ? "Unknown dungeon" : Clean(dungeon)) : "";
             m.Route = m.HasPortal ? Clean(route) : "";
-            if (editing == null) s.Maps.Add(m);
+            if (editing == null) { s.Maps.Add(m); diagnostics?.Emit(SignalKind.MapAdded); }
+            else diagnostics?.Emit(SignalKind.StateChanged);
             if (preparing != null)
             {
                 m.Drops.AddRange(packed);
@@ -273,6 +287,7 @@ internal sealed partial class Feature
                 if (editIndex < 0) m.Drops.Add(entry);
                 else m.Drops[editIndex] = entry;
                 ClearDrop();
+                diagnostics?.Emit(SignalKind.StateChanged);
                 Changed("Drop saved.");
             }
         }

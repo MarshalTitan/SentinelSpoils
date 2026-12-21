@@ -27,6 +27,11 @@ s.Maps.Add(new Chest { Result = Portal.Unknown, Owner = "@everyone", Map = "PRIV
 s.Maps.Add(new Chest { Result = Portal.Ineligible, Pool = 0, Clear = true });
 Check(s.Counted == 7 && s.Clears == 1, "Unknown and ineligible maps excluded");
 Check(s.Pot == 56003 && s.Personal == 27600 && s.Estimates == 35000 && s.Share == 14000 && s.Remainder == 3, "Pooled, personal and estimates kept separate");
+var summary = Feature.Describe(book);
+Check(summary.StartsWith("Maps 10 · Portals 5 · Clears 1 · Loot 1") && summary.Length <= 160 &&
+    summary.Split('\n').Length == 2 && summary.Contains($"{s.Pot:N0} pooled") &&
+    summary.Contains($"{s.Personal:N0} personal") && !summary.Contains("PRIVATE") &&
+    !summary.Contains("Player") && !summary.Contains("Minion"), "Private Hub totals omit names, labels and loot estimates");
 Check(!s.Recap().Contains("PRIVATE") && !s.Recap().Contains('@') && !s.Recap().Contains("Player"), "Anonymous recap");
 Check(book.Close(t) && !book.Close(t) && book.Archive.Count == 1 && book.Current.Players == 4, "No empty sessions");
 Check(book.Reopen() && !book.Reopen() && book.Current.Maps.Count == 10, "Session recovery");
