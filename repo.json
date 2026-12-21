@@ -3,7 +3,7 @@
     "Author": "MTitan",
     "Name": "Sentinel Spoils",
     "InternalName": "SentinelSpoils",
-    "AssemblyVersion": "0.1.0.0",
+    "AssemblyVersion": "0.1.0.1",
     "Description": "Treasure map log, dungeon outcomes, gil ledger and a private party recap. Use /sspoils to open Sentinel Spoils. Works independently of Sentinel Hub.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/MarshalTitan/SentinelSpoils",
@@ -20,12 +20,12 @@
     "IconUrl": "https://raw.githubusercontent.com/MarshalTitan/SentinelSpoils/main/assets/icon.png",
     "Punchline": "Record treasure maps, portal runs, loot and party shares.",
     "AcceptsFeedback": true,
-    "TestingAssemblyVersion": "0.1.0.0",
+    "TestingAssemblyVersion": "0.1.0.1",
     "TestingDalamudApiLevel": 15,
     "SupportsProfiles": true,
-    "DownloadLinkInstall": "https://github.com/MarshalTitan/SentinelSpoils/releases/download/v0.1.0.0/SentinelSpoils.zip",
-    "DownloadLinkUpdate": "https://github.com/MarshalTitan/SentinelSpoils/releases/download/v0.1.0.0/SentinelSpoils.zip",
-    "DownloadLinkTesting": "https://github.com/MarshalTitan/SentinelSpoils/releases/download/v0.1.0.0/SentinelSpoils.zip",
-    "LastUpdate": 1797644483
+    "DownloadLinkInstall": "https://github.com/MarshalTitan/SentinelSpoils/releases/download/v0.1.0.1/SentinelSpoils.zip",
+    "DownloadLinkUpdate": "https://github.com/MarshalTitan/SentinelSpoils/releases/download/v0.1.0.1/SentinelSpoils.zip",
+    "DownloadLinkTesting": "https://github.com/MarshalTitan/SentinelSpoils/releases/download/v0.1.0.1/SentinelSpoils.zip",
+    "LastUpdate": 1797877492
   }
 ]
