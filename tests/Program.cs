@@ -7,6 +7,20 @@ void Check(bool ok, string label)
     Console.WriteLine("PASS " + label);
 }
 var t = new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero);
+var study=new Session {Players=2,Maps=[
+    new Chest { At=t, MapPrice=50, Sold=20, PersonalGil=100, Pool=500, Stage=4, Clear=true, Result=Portal.Guaranteed },
+    new Chest { At=t, MapPrice=40, Stage=2, Ended=true, Result=Portal.Open },
+    new Chest { At=t, MapPrice=0, Stage=2, Result=Portal.Entered },
+    new Chest { At=t, MapPrice=70, Result=Portal.No }]};
+var measured=MapStats.Read(study.Maps,t.AddHours(2));
+Check(measured is {Net:460,Random:2,Opens:1,Guaranteed:1,Clears:1,Concluded:2,PerHour:50},"Map net and eligible portal denominator");
+Check(MapStats.Advance(study.Maps,2)==(1,2),"Pending floors excluded");
+study.Maps[0].MapPrice=null;
+Check(MapStats.Read(study.Maps).Net==null,"Missing costs prevent a net claim");
+study.Paid[1]=250;
+Check(MapStats.Due(study)==250,"Outstanding shares");
+study.Maps[0].Pool=600;
+Check(MapStats.Due(study)==350,"Updated pool preserves earlier payments");
 var options = new Settings();
 Check(options.Theme == SentinelCore.UI.Obsidian.Theme, "Obsidian default");
 Check(options.Open(11) != options.Open(22) && options.Open(11) == options.Open(11), "Character isolation");

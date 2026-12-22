@@ -36,17 +36,20 @@ internal sealed partial class Feature
     private bool end, wanted;
     private IDisposable? Connect(IDalamudPluginInterface? pi)
     {
+        channel=pi;
+        if(pi!=null) planning=new PlanningPort(pi,"SentinelSpoils",Propose);
         if (client != null) client.TerritoryChanged += Zone;
         if (duty != null) duty.DutyCompleted += Completed;
         return pi == null ? null : SentinelSignals.Listen(pi, s =>
         {
             if (s.Source != SignalSource.Hub) return;
             if (s.Kind == SignalKind.MapAdded) Interlocked.Increment(ref pending);
-            if (s.Kind == SignalKind.QueueCount && s.Value is >= 0 and <= 200) Interlocked.Exchange(ref queue, s.Value);
+            if (s.Kind == SignalKind.QueueCount && s.Value is >= 0 and <= 200) {Interlocked.Exchange(ref queue, s.Value); Interlocked.Exchange(ref queueAt,Environment.TickCount64);}
         });
     }
     private void Disconnect()
     {
+        planning?.Dispose();
         Subscribe(false);
         if (client != null) client.TerritoryChanged -= Zone;
         if (duty != null) duty.DutyCompleted -= Completed;
@@ -54,7 +57,7 @@ internal sealed partial class Feature
     private void Fresh()
     {
         Interlocked.Exchange(ref pending, 0);
-        queue = -1;
+        queue = -1;report=null;cached=null;analysis=[];
         ResetReview();
         hints = offset = history = target = price = 0;
         location = label = item = winner = owner = "";
@@ -77,6 +80,8 @@ internal sealed partial class Feature
     public void ExtraDraw() { }
     public bool Command(string args)
     {
+        report=null;
+        if(args.Trim().Equals("analytics",StringComparison.OrdinalIgnoreCase) && Book!=null){settings.Page=0;OpenStats(Book.Current);}
         if (args.Equals("map", StringComparison.OrdinalIgnoreCase)) { ResetForm(); settings.Page = 1; }
         if (args.Equals("review", StringComparison.OrdinalIgnoreCase)) settings.Page = 5;
         return false;
@@ -100,6 +105,7 @@ internal sealed partial class Feature
         editing = null;
         preparing = null;
         packed = [];
+        purchase=sales=-1;progression=0;
         stage = personal = pool = clear = result = 0;
         route = dungeon = "";
     }
@@ -111,7 +117,8 @@ internal sealed partial class Feature
         owner = m.Owner;
         result = (int)m.Result;
         stage = m.Stage;
-        clear = m.Clear ? 1 : 0;
+        clear = m.Clear ? 1 : m.Ended?2:0;
+        purchase=m.MapPrice??-1; sales=m.Sold??-1; progression=(int)m.Progression;
         personal = m.PersonalGil;
         pool = m.Pool;
         dungeon = m.Dungeon;
@@ -120,6 +127,8 @@ internal sealed partial class Feature
     }
     private void Page(int page, ObsidianCanvas c, Journal book)
     {
+        if (report!=null && (page==0 && report==book.Current || page==4 && report!=book.Current)) {Analytics(c,report);return;}
+        report=null;
         if (page != 0) end = false;
         if (page != 5) discard = false;
         var s = book.Current;
@@ -182,7 +191,9 @@ internal sealed partial class Feature
         }
         if (s.Maps.Count == 0 && book.Archive.Count > 0 && c.Button("reopen", "Reopen last", c.Width - 192, bottom, 190, 44))
         { book.Reopen(); Fresh(); Changed("Session reopened."); }
-        End(c, bottom + (book.Observations.Count > 0 ? 110 : 54));
+        bottom+=book.Observations.Count>0?110:54;
+        if(c.Button("analysis","Map analysis",0,bottom,c.Width,46,ObsidianIcon.Clock,Mint)) OpenStats(s);
+        End(c,bottom+62);
     }
     private void Form(ObsidianCanvas c, Session s)
     {
@@ -191,18 +202,21 @@ internal sealed partial class Feature
             : "Use an alias for the owner. Each entry represents one opened chest.", 220);
         if (c.Button("hub", "Read Hub map", c.Width - 214, 8, 212, 44, ObsidianIcon.Map, Mint)) ReadHub();
         bool wasPortal = result is 2 or 3 or 5;
-        var box = Card(c, 108, wasPortal ? 533 : 341, "Chest details", ObsidianIcon.Map);
+        var box = Card(c, 108, wasPortal ? 671 : 436, "Chest details", ObsidianIcon.Map);
         Field(box, 75, "Map type", () => ImGui.InputText("##map", ref label, 65));
         Field(box, 123, "Owner alias", () => ImGui.InputText("##owner", ref owner, 33));
         Field(box, 171, "Portal result", () => ImGui.Combo("##portal", ref result, Results, Results.Length));
         Field(box, 219, "Personal gil", () => ImGui.InputInt("##mine", ref personal, 0, 0));
         Field(box, 267, "Pooled gil", () => ImGui.InputInt("##pool", ref pool, 0, 0));
+        Field(box,315,"Map cost · −1 unknown",()=>ImGui.InputInt("##purchase",ref purchase,0,0));
+        Field(box,363,"Extra sales · −1 unknown",()=>ImGui.InputInt("##sales",ref sales,0,0));
         if (wasPortal)
         {
-            Field(box, 315, "Dungeon", () => ImGui.InputText("##dungeon", ref dungeon, 65));
-            Field(box, 363, "Floor or round", () => ImGui.InputInt("##stage", ref stage, 1, 1));
-            Field(box, 411, "Doors / spins", () => ImGui.InputText("##route", ref route, 65));
-            Field(box, 459, "Outcome", () => ImGui.Combo("##clear", ref clear, Conclusions, 2));
+            Field(box, 411, "Dungeon", () => ImGui.InputText("##dungeon", ref dungeon, 65));
+            Field(box, 459, "Floor or round", () => ImGui.InputInt("##stage", ref stage, 1, 1));
+            Field(box, 507, "Doors / spins", () => ImGui.InputText("##route", ref route, 65));
+            Field(box, 555, "Outcome", () => ImGui.Combo("##clear", ref clear, Final, 3));
+            Field(box,603,"Progression",()=>ImGui.Combo("##progression",ref progression,Methods,Methods.Length));
         }
         float y = 122 + box.Height;
         if (wasPortal && location.Length > 0)
@@ -210,6 +224,7 @@ internal sealed partial class Feature
             if (c.Button("here", "Use current dungeon", 0, y, Math.Min(320, c.Width), 43, color: Mint)) dungeon = location;
             y += 55;
         }
+        c.Text("Extra sales are realized gil outside both totals. Enter 0 when none.",4,y+18,18,c.Width-8,Silver);y+=50;
         if (c.Button("submit", editing == null ? "Save map" : "Apply edits", 0, y, 190, 47, ObsidianIcon.BagCheck, Mint))
             SaveMap(s);
         if (c.Button("cancel", "Cancel", 210, y, 116, 47)) { ResetForm(); settings.Page = 0; }
@@ -220,7 +235,8 @@ internal sealed partial class Feature
     internal void SaveMap(Session s)
     {
         if (Book == null || Book.Current != s || (editing != null && !s.Maps.Contains(editing))) return;
-        if (preparing != null && (!Book.Observations.Contains(preparing) || result is not (2 or 3 or 5)))
+        if (purchase< -1 || sales< -1) Tell("Costs and sales use −1 for unknown or nonnegative gil.");
+        else if (preparing != null && (!Book.Observations.Contains(preparing) || result is not (2 or 3 or 5)))
             Tell("Review a saved dungeon visit and choose a portal outcome.");
         else if ((editing?.Drops.Count ?? 0) + packed.Count > 128) Tell("Select fewer gains. A map can hold 128 entries.");
         else if (string.IsNullOrWhiteSpace(label) || personal < 0 || pool < 0 || ((result is 2 or 3 or 5) && stage is < 0 or > 99))
@@ -229,8 +245,10 @@ internal sealed partial class Feature
         {
             var m = editing ?? new Chest { At = preparing?.Entered ?? Clock() };
             m.Map = Clean(label); m.Owner = string.IsNullOrWhiteSpace(owner) ? "Unknown" : Clean(owner, 32);
+            m.MapPrice=purchase<0?null:purchase; m.Sold=sales<0?null:sales;
             m.PersonalGil = personal; m.Pool = pool; m.Result = (Portal)result;
             m.Stage = m.HasPortal ? stage : 0; m.Clear = m.HasPortal && clear == 1;
+            m.Progression=m.HasPortal?(Progression)progression:Progression.Unknown; m.Ended=m.HasPortal && clear==2;
             m.Dungeon = m.HasPortal ? (string.IsNullOrWhiteSpace(dungeon) ? "Unknown dungeon" : Clean(dungeon)) : "";
             m.Route = m.HasPortal ? Clean(route) : "";
             if (editing == null) { s.Maps.Add(m); diagnostics?.Emit(SignalKind.MapAdded); }
@@ -335,6 +353,18 @@ internal sealed partial class Feature
         if (c.Button("copy", "Copy anonymous recap", 0, 484, 316, 46, ObsidianIcon.List, Mint)) { ImGui.SetClipboardText(s.Recap()); Tell("Recap copied. Nothing was sent."); }
         var groups = s.Maps.GroupBy(m => m.Owner, StringComparer.OrdinalIgnoreCase).OrderByDescending(g => g.Count()).ToArray();
         float y = 580;
+        Line(c,y,"Unpaid shares",$"{MapStats.Due(s):N0} gil"); y+=45;
+        for (var slot=1;slot<=Math.Clamp(s.Players,1,8);slot++)
+        {
+            var paid=s.Paid.GetValueOrDefault(slot);
+            if(c.Button($"paid{slot}",$"Player {slot} · paid {paid:N0} · "+(paid>=s.Share?"Clear paid":"Mark paid"),4,y,c.Width-8,42))
+            {
+                if (paid>=s.Share) s.Paid.Remove(slot); else s.Paid[slot]=s.Share;
+                Changed();
+            }
+            y+=51;
+        }
+        y+=25;
         foreach (var g in groups) { Line(c, y, g.Key, $"{g.Count()} maps · {g.Sum(m => (long)m.Pool):N0} pooled"); y += 44; }
         End(c, y + 6);
     }
@@ -350,12 +380,19 @@ internal sealed partial class Feature
         {
             c.Text($"{s.Closed?.LocalDateTime:MMM d yyyy HH:mm}   ·   {s.Maps.Count} maps  ·  {s.Clears} clears", 4, y, 21, c.Width - 152);
             if (c.Button($"copy{y}", "Copy", c.Width - 130, y - 19, 126, 39)) { ImGui.SetClipboardText(s.Recap()); Tell("Anonymous recap copied."); }
-            y += 55;
+            var totals=MapStats.Read(s.Maps,s.Closed);
+            c.Text($"Net {totals.Proceeds} · {totals.Average} gil/map · random {totals.RandomRate}",4,y+40,18,c.Width-167,Silver);
+            if(c.Button($"stats{y}","Details",c.Width-130,y+28,126,39)) OpenStats(s);
+            y+=100;
         }
         Pager(c, y, ref history, j.Archive.Count, 5); if (j.Archive.Count > 5) y += 56;
         c.Text("By map", 4, y + 19, 25, c.Width - 10, Ink, true); y += 70;
         foreach (var g in all.GroupBy(x => x.Map, StringComparer.OrdinalIgnoreCase))
-        { Line(c, y, g.Key, $"{g.Count()} maps · {g.Count(x => x.HasPortal)} portals"); y += 44; }
+        {
+            var a=MapStats.Read(g);
+            Line(c,y,g.Key,$"{a.Count} maps · {a.RandomRate}");y+=42;
+            Line(c,y,$"Guaranteed {a.Guaranteed}",$"{a.Average} gil/map · net {a.Proceeds}",Silver);y+=48;
+        }
         c.Text("By dungeon", 4, y + 20, 25, c.Width - 10, Ink, true); y += 70;
         foreach (var g in all.Where(x => x.HasPortal).GroupBy(x => x.Dungeon, StringComparer.OrdinalIgnoreCase))
         { Line(c, y, g.Key, $"{g.Count(x => x.Clear)} clears · best {g.Max(x => x.Stage)}"); y += 44; }

@@ -14,6 +14,10 @@ public sealed class Chest
     public int Stage { get; set; }
     public string Route { get; set; } = "";
     public bool Clear { get; set; }
+    public int? MapPrice { get; set; }
+    public int? Sold { get; set; }
+    public bool Ended { get; set; }
+    public Progression Progression { get; set; }
     public int PersonalGil { get; set; }
     public int Pool { get; set; }
     public List<Drop> Drops { get; set; } = [];
@@ -23,6 +27,7 @@ public sealed record Drop(string Item, string Winner, int Quantity, int UnitEsti
 public sealed class Session
 {
     public DateTimeOffset? Closed { get; set; }
+    public Dictionary<int,long> Paid {get;set;}=[];
     public int Players { get; set; } = 1;
     public List<Chest> Maps { get; set; } = [];
     [JsonIgnore] public long Pot => Maps.Sum(m => (long)m.Pool);
@@ -43,6 +48,8 @@ public sealed class Session
         text.Append($"Unclassified portals {Maps.Count(m => m.Result == Portal.Entered)}  •  personal gil {Personal:N0}\n");
         text.Append($"Drops logged {Maps.Sum(m => m.Drops.Count)}  •  rare {Maps.Sum(m => m.Drops.Count(d => d.Rare))}  •  furthest stage {Maps.Select(m => m.Stage).DefaultIfEmpty().Max()}\n");
         text.Append($"Pooled proceeds {Pot:N0} gil  •  {Share:N0} each for {Players}  •  {Remainder} left");
+        var totals=MapStats.Read(Maps);
+        text.Append($"\nMap costs {totals.Cost:N0} recorded · net {totals.Proceeds} · outstanding {MapStats.Due(this):N0} gil");
         return text.ToString();
     }
 }

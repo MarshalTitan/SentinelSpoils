@@ -42,3 +42,9 @@ The pinned package digests are checked against the embedded libraries. Test data
 ## Local dashboard and diagnostics
 
 Hub shows map and portal totals, loot units, pooled gil and personal gil for the current session. Estimated sale prices remain separate. Rewind can record typed map changes, loot updates, session completion and save failures. No names, labels or amounts are added to those signals. Both plugins are optional.
+
+## Map analysis · 0.2.0.0
+
+Open **Map analysis** in Session or use `/sspoils analytics`. History compares archived sessions and map types. The clock starts with the first chest and includes downtime. The per-map and hourly rates count personal gil. Net ledger combines personal gil, pooled proceeds and any additional sale proceeds, then subtracts map purchases. Enter extra sales only when excluded from personal and pooled gil. Record zero for known free maps or no additional sales. Missing costs or unresolved loot sales leave net unknown. Party distributions move proceeds between participants and never count as extra income.
+
+Only explicitly classified random portals enter the probability. For advance rates, classify the progression type, record the highest round entered and confirm failure or final clear. Pending final rounds stay out of that denominator. Rare drops require marking the loot entry. In Party split, assign stable player slots for this session. Marking paid records the agreed share at that time, allowing the pool to grow later. A recap copies anonymous totals and never posts externally. No funds are transferred.

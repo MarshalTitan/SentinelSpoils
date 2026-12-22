@@ -147,6 +147,7 @@ internal sealed partial class Feature : IDisposable
 
     public void Draw(int page, ObsidianCanvas c)
     {
+        if(channel!=null && PlanningPort.Private(channel)) {Heading(c,"Privacy mode","Session details hidden.");End(c,135);return;}
         if (Book == null || (player != null && !Live))
         {
             c.Text("Waiting for character", 4, 38, 34, c.Width - 8, Ink, true);
