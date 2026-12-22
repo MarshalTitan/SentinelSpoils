@@ -6,6 +6,20 @@ void Check(bool ok, string label)
     if (!ok) throw new InvalidOperationException(label);
     Console.WriteLine("PASS " + label);
 }
+{
+    var prefsToTest=new Settings{Theme=4,Opacity=.75f};
+    prefsToTest.Design.TextScale=1.12f;
+    prefsToTest.Design.ReducedMotion=true;
+    var portable=DisplayBackup.Capture(prefsToTest);
+    prefsToTest.Theme=1; prefsToTest.Design.TextScale=1;
+    Check(DisplayBackup.Restore(prefsToTest,portable,false) && prefsToTest.Theme==1 &&
+        DisplayBackup.Restore(prefsToTest,portable,true) && prefsToTest.Theme==4 &&
+        prefsToTest.Design.TextScale==1.12f && prefsToTest.Design.ReducedMotion,"Safe preview and display restore");
+    Check(!DisplayBackup.Restore(prefsToTest,portable.Replace("0.75","2.6"),true) &&
+        !DisplayBackup.Restore(prefsToTest,portable.Replace("Opacity","Webhook"),true) &&
+        !DisplayBackup.Restore(prefsToTest,"{}",true) && !portable.Contains("Profiles") &&
+        !portable.Contains("Characters") && prefsToTest.Opacity==.75f,"No personal data, partial or unsafe input");
+}
 var t = new DateTimeOffset(2026, 12, 18, 20, 0, 0, TimeSpan.Zero);
 var study=new Session {Players=2,Maps=[
     new Chest { At=t, MapPrice=50, Sold=20, PersonalGil=100, Pool=500, Stage=4, Clear=true, Result=Portal.Guaranteed },
@@ -15,6 +29,12 @@ var study=new Session {Players=2,Maps=[
 var measured=MapStats.Read(study.Maps,t.AddHours(2));
 Check(measured is {Net:460,Random:2,Opens:1,Guaranteed:1,Clears:1,Concluded:2,PerHour:50},"Map net and eligible portal denominator");
 Check(MapStats.Advance(study.Maps,2)==(1,2),"Pending floors excluded");
+{
+    var pastMaps=new Session {Closed=t.AddDays(-1),Maps=[new(){Map="Example",Pool=250,MapPrice=50},
+        new(){Map="example ",Pool=0,MapPrice=100,Result=Portal.Guaranteed}]};
+    var prior=MapStats.Earlier(new Journal {Archive=[pastMaps,study,new Session{Closed=t.AddDays(1),Maps=[new(){Map="Example"}]}]},study);
+    Check(prior["EXAMPLE"] is {Random:0,Guaranteed:1,NetPerMap:50,Count:2},"Case-insensitive earlier maps only, no guaranteed probability");
+}
 study.Maps[0].MapPrice=null;
 Check(MapStats.Read(study.Maps).Net==null,"Missing costs prevent a net claim");
 study.Paid[1]=250;

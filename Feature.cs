@@ -37,7 +37,13 @@ internal sealed partial class Feature
     private IDisposable? Connect(IDalamudPluginInterface? pi)
     {
         channel=pi;
-        if(pi!=null) planning=new PlanningPort(pi,"SentinelSpoils",Propose);
+        if(pi!=null) planning=new PlanningPort(pi,"SentinelSpoils",Propose,
+                snapshot:()=>framework?.IsInFrameworkUpdateThread==true ? DisplayBackup.Capture(settings) : "",
+                restore:(json,apply)=>{
+                    if(framework?.IsInFrameworkUpdateThread!=true || !DisplayBackup.Restore(settings,json,apply))return false;
+                    if(apply)SaveSoon();
+                    return true;
+                });
         if (client != null) client.TerritoryChanged += Zone;
         if (duty != null) duty.DutyCompleted += Completed;
         return pi == null ? null : SentinelSignals.Listen(pi, s =>
@@ -57,7 +63,7 @@ internal sealed partial class Feature
     private void Fresh()
     {
         Interlocked.Exchange(ref pending, 0);
-        queue = -1;report=null;cached=null;analysis=[];
+        queue = -1;report=null;cached=null;analysis=[];earlier.Clear();
         ResetReview();
         hints = offset = history = target = price = 0;
         location = label = item = winner = owner = "";

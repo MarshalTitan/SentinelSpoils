@@ -26,6 +26,15 @@ internal sealed record MapStats(int Count,long Personal,long Pooled,long Cost,in
             a.Count(x=>x.Result is Portal.Open or Portal.No),a.Count(x=>x.Result==Portal.Open),a.Count(x=>x.Result==Portal.Guaranteed),
             items.Where(x=>x.Rare).Sum(x=>x.Quantity),a.Count(x=>x.HasPortal && x.Clear),a.Count(x=>x.HasPortal && (x.Clear || x.Ended)),hours);
     }
+    internal double? NetPerMap => Net is long amount && Count>0 ? (double)amount/Count : null;
+    internal static Dictionary<string,MapStats> Earlier(Journal book,Session selected)
+    {
+        // Archive order is stable. Never count the selected session or later activity.
+        return book.Archive.TakeWhile(x=>x!=selected).Where(x=>x.Closed!=null)
+            .SelectMany(x=>x.Maps).Where(m=>!string.IsNullOrWhiteSpace(m.Map))
+            .GroupBy(m=>m.Map.Trim(),StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g=>g.Key,g=>Read(g),StringComparer.OrdinalIgnoreCase);
+    }
     internal string RandomRate => Random>0 ? $"{Opens}/{Random} · {(double)Opens/Random:P1}" : "No classified rolls";
     internal string Average => Count>0 ? $"{(double)Personal/Count:N0}" : "Unknown";
     internal string Proceeds => Net is long n ? $"{n:N0}" : "Incomplete inputs";
@@ -51,6 +60,7 @@ internal sealed partial class Feature
     private MapStats? cached;
     private long cacheUntil;
     private string[] analysis=[];
+    private Dictionary<string,MapStats> earlier=[];
     private int analysisPage;
     private IEnumerable<ActivityOffer> Propose()
     {
@@ -80,6 +90,14 @@ internal sealed partial class Feature
             var r=MapStats.Read(group);
             rows.Add($"{group.Key} · {r.Count} maps · {r.Average} gil/map · net {r.Proceeds}");
             rows.Add($"    Random {r.RandomRate} · guaranteed {r.Guaranteed} · {r.RareQuantity} rare items");
+            rows.Add($"    Loot estimate {r.Estimate:N0} · extra sales {r.Realized:N0} · {r.MissingSales} unknown");
+            if(!string.IsNullOrWhiteSpace(group.Key) && earlier.TryGetValue(group.Key.Trim(),out var previous))
+            {
+                var delta=r.NetPerMap-previous.NetPerMap;
+                rows.Add($"    Earlier · {previous.Count} maps · {previous.Average} gil/map · random {previous.RandomRate}");
+                rows.Add(delta.HasValue ? $"    Net change / map {delta:+#,0;-#,0;0} gil relative to earlier sessions"
+                    : "    Net comparison requires complete costs and sales.");
+            }
         }
         foreach(var group in s.Maps.Where(m=>m.HasPortal).GroupBy(m=>m.Dungeon,StringComparer.OrdinalIgnoreCase))
         {
@@ -97,6 +115,8 @@ internal sealed partial class Feature
             var r=MapStats.Read(group);
             rows.Add($"{group.Key} · {r.Count} maps · pooled {r.Pooled:N0} · {r.Cost:N0} recorded cost");
         }
+        foreach(var g in s.Maps.SelectMany(m=>m.Drops).GroupBy(x=>x.Winner,StringComparer.OrdinalIgnoreCase))
+            rows.Add($"{g.Key} · {g.Sum(x=>(long)x.Quantity)} received · {g.Sum(x=>(long)x.Quantity*x.UnitEstimate):N0} gil estimate");
         foreach(var g in s.Maps.SelectMany(m=>m.Drops).Where(d=>d.Rare).GroupBy(d=>d.Item,StringComparer.OrdinalIgnoreCase))
             rows.Add($"{g.Key} · {g.Sum(d=>(long)d.Quantity)} rare · {g.Count()} entries");
         analysis=rows.ToArray();
@@ -131,6 +151,7 @@ internal sealed partial class Feature
     private void OpenStats(Session s)
     {
         report=s;
+        earlier=Book==null?[]:MapStats.Earlier(Book,s);
         cached=null;
         analysisPage=0;
     }

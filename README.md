@@ -48,3 +48,9 @@ Hub shows map and portal totals, loot units, pooled gil and personal gil for the
 Open **Map analysis** in Session or use `/sspoils analytics`. History compares archived sessions and map types. The clock starts with the first chest and includes downtime. The per-map and hourly rates count personal gil. Net ledger combines personal gil, pooled proceeds and any additional sale proceeds, then subtracts map purchases. Enter extra sales only when excluded from personal and pooled gil. Record zero for known free maps or no additional sales. Missing costs or unresolved loot sales leave net unknown. Party distributions move proceeds between participants and never count as extra income.
 
 Only explicitly classified random portals enter the probability. For advance rates, classify the progression type, record the highest round entered and confirm failure or final clear. Pending final rounds stay out of that denominator. Rare drops require marking the loot entry. In Party split, assign stable player slots for this session. Marking paid records the agreed share at that time, allowing the pool to grow later. A recap copies anonymous totals and never posts externally. No funds are transferred.
+
+## Display preferences · 0.2.0.1
+
+Hub can back up and preview the local built-in theme, opacity, text size, compact navigation and reduced motion. A restore only applies these five preferences. Hub overrides still take precedence. Sharing options, identity, credentials, personal data and history stay outside these exports.
+
+Map analysis compares average personal gil, net per map and random portal openings with closed sessions recorded before the selected one. Comparisons use the same trimmed map label and ignore letter case. Recipient totals and sale estimates remain local.
