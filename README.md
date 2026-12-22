@@ -1,5 +1,11 @@
 # Sentinel Spoils
 
+## Install or update
+
+In **Dalamud Settings → Experimental → Custom Plugin Repositories**, add `https://raw.githubusercontent.com/MarshalTitan/Sentinel/main/repo.json` once and save. Open `/xlplugins`, search for **Sentinel Spoils** and choose **Install** or **Update**. The package includes its SentinelCore libraries.
+
+To rebuild an installed version, open the [release tags](https://github.com/MarshalTitan/SentinelSpoils/tags) and check out `v` followed by the four-part version shown in Dalamud. Use the dependency files and [validation workflow](.github/workflows/release.yml) from that tag.
+
 Keep the map queue in Sentinel Hub. Use `/sspoils` for the chest and everything that follows. The plugin works independently.
 
 1. Select **Log a map** or type `/sspoils map`. Use a short owner alias and the map type. Pick the outcome once a chest opens. Use **Read Hub map** to copy the type of your currently deciphered map if Hub can identify it. The last queue count and addition signals are hints only. An unrelated or duplicated flag cannot create a loot entry.
