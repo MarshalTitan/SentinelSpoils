@@ -8,6 +8,12 @@ To rebuild an installed version, open the [release tags](https://github.com/Mars
 
 Keep the map queue in Sentinel Hub. Use `/sspoils` for the chest and everything that follows. The plugin works independently.
 
+### Check a map before travel
+
+In **Log a map**, select **Read Hub map** to check the current queue, map rank, matching key item, game restrictions and Sentinel activity ownership. This is a local snapshot. It expires after 15 seconds or a change in zone, queue count, eligibility or ownership. A missing key leaves your entry unchanged. If no check is available, enter the map manually.
+
+Use **Hub → Treasure Maps → Open My Map** for your deciphered map, or **Next Map** for the queue. Confirm the actual flag before travel or digging. Hub provides only the count and rank to Spoils. These cannot establish your destination, distance, proximity to a dig site or whether a chest opened. Spoils never starts movement, spends gil, digs, shares the flag or logs a result automatically.
+
 1. Select **Log a map** or type `/sspoils map`. Use a short owner alias and the map type. Pick the outcome once a chest opens. Use **Read Hub map** to copy the type of your currently deciphered map if Hub can identify it. The last queue count and addition signals are hints only. An unrelated or duplicated flag cannot create a loot entry.
 2. Use **Random portal** or **Guaranteed portal** for a portal. Enter the dungeon, highest floor or spin, route notes and final result. Use the current dungeon button in a recognized territory. The portal percentage counts only known random outcomes. Unknown, ineligible and guaranteed outcomes stay outside that denominator.
 3. Enter your personal gil separately from pooled proceeds. Under **Loot**, select the map, record items, quantity, winner alias and optional estimated unit price. Mark rare drops and missing collectibles yourself. **Edit** can correct a recipient, amount or estimate or remove an individual drop. Estimates are timestamped and excluded from the split. Loot and prices are user-confirmed.

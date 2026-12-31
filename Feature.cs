@@ -76,6 +76,7 @@ internal sealed partial class Feature
     {
         hints += Interlocked.Exchange(ref pending, 0);
         var area = client?.TerritoryType ?? 0;
+        InvalidateCheck(area);
         if (book.ObserveDungeons)
         {
             ChangeArea(book, area);
@@ -108,6 +109,7 @@ internal sealed partial class Feature
     }
     private void ResetForm()
     {
+        mapCheck=null;
         editing = null;
         preparing = null;
         packed = [];
@@ -207,8 +209,15 @@ internal sealed partial class Feature
             preparing != null ? $"Review dungeon, gil, outcome and {packed.Count} selected gains before saving."
             : "Use an alias for the owner. Each entry represents one opened chest.", 220);
         if (c.Button("hub", "Read Hub map", c.Width - 214, 8, 212, 44, ObsidianIcon.Map, Mint)) ReadHub();
+        var checkedMap=mapCheck;
+        if(checkedMap!=null)
+        {
+            bool fresh=checkedMap.Fresh(Environment.TickCount64,client?.TerritoryType??0,queue);
+            c.Text(fresh?checkedMap.Guidance:"Map check expired. Read Hub map again.",5,119,18,c.Width-10,Silver);
+        }
+        int shift=checkedMap==null?0:42;
         bool wasPortal = result is 2 or 3 or 5;
-        var box = Card(c, 108, wasPortal ? 671 : 436, "Chest details", ObsidianIcon.Map);
+        var box = Card(c, 108+shift, wasPortal ? 671 : 436, "Chest details", ObsidianIcon.Map);
         Field(box, 75, "Map type", () => ImGui.InputText("##map", ref label, 65));
         Field(box, 123, "Owner alias", () => ImGui.InputText("##owner", ref owner, 33));
         Field(box, 171, "Portal result", () => ImGui.Combo("##portal", ref result, Results, Results.Length));
@@ -224,7 +233,7 @@ internal sealed partial class Feature
             Field(box, 555, "Outcome", () => ImGui.Combo("##clear", ref clear, Final, 3));
             Field(box,603,"Progression",()=>ImGui.Combo("##progression",ref progression,Methods,Methods.Length));
         }
-        float y = 122 + box.Height;
+        float y = 122 + shift + box.Height;
         if (wasPortal && location.Length > 0)
         {
             if (c.Button("here", "Use current dungeon", 0, y, Math.Min(320, c.Width), 43, color: Mint)) dungeon = location;

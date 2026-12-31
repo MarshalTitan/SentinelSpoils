@@ -28,10 +28,10 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Feature feature;
     private readonly SentinelHost host;
     public Plugin(IDalamudPluginInterface pi, ICommandManager commands, IFramework framework,
-        IClientState client, IPlayerState player, IDutyState duty, IGameInventory inventory, IDataManager data)
+        IClientState client, IPlayerState player, IDutyState duty, IGameInventory inventory, IDataManager data, ICondition conditions)
     {
         var settings = pi.GetPluginConfig() as Settings ?? new();
-        feature = new(settings, () => pi.SavePluginConfig(settings), framework, client, player, duty, inventory, pi, data);
+        feature = new(settings, () => pi.SavePluginConfig(settings), framework, client, player, duty, inventory, pi, data, conditions);
         try
         {
             host = new SentinelHost(pi, commands, "SentinelSpoils", "Sentinel Spoils", "/sspoils",
@@ -52,6 +52,7 @@ internal sealed partial class Feature : IDisposable
     private readonly IPlayerState? player;
     private readonly IDutyState? duty;
     private readonly IGameInventory? inventory;
+    private readonly ICondition? conditions;
     private readonly IDisposable? connection;
     private ulong character;
     private long saveAt, tickAt, noticeUntil;
@@ -62,7 +63,7 @@ internal sealed partial class Feature : IDisposable
 
     internal Feature(Settings options, Action persist, IFramework? framework = null, IClientState? client = null,
         IPlayerState? player = null, IDutyState? duty = null, IGameInventory? inventory = null,
-        IDalamudPluginInterface? pi = null, IDataManager? data = null)
+        IDalamudPluginInterface? pi = null, IDataManager? data = null, ICondition? conditions = null)
     {
         settings = options;
         if (pi != null) diagnostics = new SentinelSignals(pi, SignalSource.Spoils);
@@ -72,6 +73,7 @@ internal sealed partial class Feature : IDisposable
         this.player = player;
         this.duty = duty;
         this.inventory = inventory;
+        this.conditions = conditions;
         this.data = data;
         hub = pi;
         if (client != null) client.Logout += Logout;

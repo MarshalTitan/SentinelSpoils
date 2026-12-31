@@ -50,7 +50,19 @@ var book = fixture.Book!;
 var data = JsonConvert.SerializeObject(settings);
 var again = JsonConvert.DeserializeObject<Settings>(data)!;
 Check(JsonConvert.SerializeObject(again.Open(1)) == JsonConvert.SerializeObject(book), "Per-character JSON roundtrip");
+var mapCheck=new MapCheck(1000,128,2,27,true,false,false);
+Check(mapCheck.Fresh(15999,128,2) && !mapCheck.Fresh(16000,128,2) && !mapCheck.Fresh(999,128,2) &&
+    !mapCheck.Fresh(1200,128,1) && !mapCheck.Fresh(1200,129,2),"Map check expires on time, queue or zone mismatch");
+Check(mapCheck.Guidance.Contains("Open My Map") && (mapCheck with {Rank=0}).Guidance.Contains("Next Map") &&
+    (mapCheck with {Rank=0,Count=0}).Guidance.Contains("decipher"),"Distinguish held, queued and missing map");
+Check((mapCheck with {Key=false}).Guidance.Contains("no longer") && (mapCheck with {Key=null}).Guidance.Contains("unverified"),
+    "Never imply a missing or unverified key is ready");
+Check((mapCheck with {Busy=true}).Guidance.Contains("activity") && (mapCheck with {Busy=true,Restricted=true}).Guidance.Contains("restricted"),
+    "Respect game restrictions and active ownership");
+fixture.mapCheck=mapCheck;
+Check(JsonConvert.SerializeObject(settings)==data,"Readiness never writes to the journal");
 fixture.SelectCharacter(0);
+Check(fixture.mapCheck==null,"Logout clears the one-shot map check");
 Check(fixture.Book == null && fixture.Summary() == "Waiting for character", "Logout clears live state");
 fixture.SelectCharacter(1);
 Check(fixture.Book == book, "Login restores data");

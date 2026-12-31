@@ -1,4 +1,8 @@
 using Dalamud.Game.DutyState;
+using Dalamud.Game.ClientState.Conditions;
+using SentinelCore;
+using SentinelCore.Navigation;
+using SentinelCore.UI;
 using Dalamud.Game.Inventory;
 using Dalamud.Game.Inventory.InventoryEventArgTypes;
 using Dalamud.Plugin;
@@ -102,11 +106,26 @@ internal sealed class DungeonObserver
     }
 }
 
+// This hint contains neither map coordinates nor an actionable travel command.
+internal sealed record MapCheck(long At,uint Territory,int Count,uint Rank,bool? Key,bool Restricted,bool Busy)
+{
+    internal bool Fresh(long now,uint territory,int count) => Territory!=0 && Territory==territory &&
+        Count==count && now-At is >=0 and <15000;
+
+    internal string Guidance => Restricted ? "Travel restricted. Check again in the open world." :
+        Busy ? "Sentinel activity in progress. Finish it before map travel." :
+        Rank==0 ? (Count>0?"Hub → Treasure Maps → Next Map. Confirm the flag first.":"No map reported. View or decipher a map first.") :
+        Key==false ? "Map key no longer present. View the current map again." :
+        Key==null ? "Map key unverified. Wait for key items and check again." :
+        "Key found. Hub → Treasure Maps → Open My Map. Verify before Dig.";
+}
+
 internal sealed partial class Feature
 {
     internal const string HubChannel = "Sentinel.SentinelHub.Treasure.v1";
     private readonly IDataManager? data;
     private readonly IDalamudPluginInterface? hub;
+    internal MapCheck? mapCheck;
     private readonly DungeonObserver observer = new();
     private static readonly GameInventoryType[] MainBags =
         [GameInventoryType.Inventory1, GameInventoryType.Inventory2, GameInventoryType.Inventory3, GameInventoryType.Inventory4];
@@ -114,6 +133,7 @@ internal sealed partial class Feature
     private bool hooked;
     private void Zone(uint area)
     {
+        if(mapCheck!=null)mapCheck=mapCheck with {Territory=0};
         if (!Live || Book == null || !Book.ObserveDungeons) return;
         ChangeArea(Book, area);
     }
@@ -190,15 +210,57 @@ internal sealed partial class Feature
             && rank <= ushort.MaxValue;
     }
 
-    private void ReadHub()
+    private bool? MapKey(uint item)
     {
+        if(inventory==null || item==0)return null;
         try
         {
+            var slots=inventory.GetInventoryItems(GameInventoryType.KeyItems);
+            if(slots.Length==0)return null;
+            foreach(ref readonly var slot in slots)
+                if(slot.ItemId==item && slot.Quantity>0)return true;
+            return false;
+        }
+        catch{return null;}
+    }
+
+    private bool RestrictedMapTravel(uint area)=>area==0 || Territory(area)!="" || client?.IsPvP!=false ||
+        conditions==null || conditions[ConditionFlag.BetweenAreas] || conditions[ConditionFlag.BetweenAreas51] ||
+        conditions[ConditionFlag.InCombat] || conditions[ConditionFlag.BoundByDuty] || conditions[ConditionFlag.BoundByDuty56] ||
+        conditions[ConditionFlag.BoundByDuty95] || conditions[ConditionFlag.Unconscious] ||
+        conditions[ConditionFlag.WatchingCutscene] || conditions[ConditionFlag.OccupiedInCutSceneEvent];
+
+    private static bool RouteBusy()=>MtrLease.Owner.Length!=0 || SentinelActivityLease.CurrentOwner.Length!=0;
+
+    private void InvalidateCheck(uint area)
+    {
+        // Invalidate a one-shot hint on a change. Never poll Hub for a map or
+        // assume that a previous rank can identify the current dig spot.
+        if(mapCheck is {Territory:>0} check && (!check.Fresh(Environment.TickCount64,area,queue) ||
+            check.Restricted!=RestrictedMapTravel(area) || check.Busy!=RouteBusy()))
+            mapCheck=check with {Territory=0};
+    }
+
+    private void ReadHub()
+    {
+        mapCheck=null;
+        try
+        {
+            if(!Live || hub==null || PlanningPort.Private(hub))
+            {Tell("Hub map check unavailable. Check login and privacy mode.");return;}
             var reader = hub?.GetIpcSubscriber<string>(HubChannel);
             if (reader?.HasFunction == true && TryReadHub(reader.InvokeFunc(), out var count, out var rank))
             {
-                queue = count;
+                var now=Environment.TickCount64;
+                Interlocked.Exchange(ref queue,count);
+                Interlocked.Exchange(ref queueAt,now);
+                uint area=client?.TerritoryType??0;
+                bool restricted=RestrictedMapTravel(area);
+                bool busy=RouteBusy();
                 var row = rank == 0 ? null : data?.GetExcelSheet<TreasureHuntRank>().GetRowOrDefault(rank);
+                bool? key=!restricted && row is {} candidate ? MapKey(candidate.KeyItemName.RowId) : null;
+                mapCheck=new(now,area,count,rank,key,restricted,busy);
+                if(key==false){Tell("This map key is missing. The current entry was kept.");return;}
                 if (row is { } r && r.ItemName.RowId > 0)
                 {
                     var mapName = r.ItemName.Value.Name.ExtractText();
@@ -215,6 +277,7 @@ internal sealed partial class Feature
         }
         catch { /* Hub is optional. Never modify the queue. */ }
         queue = -1;
+        mapCheck=null;
         Tell("Hub Treasure Maps unavailable. Enter your map manually.");
     }
 

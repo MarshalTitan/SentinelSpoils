@@ -20,6 +20,7 @@ internal static class SurfaceTests
             if (!io.Fonts.Build()) throw new InvalidOperationException("Font build");
             var options = new Settings();
             using var feature = Demo.Create(options);
+            feature.mapCheck=new(Environment.TickCount64,128,2,27,true,false,false);
             using var panel = new SentinelPanel(options, "Sentinel Spoils", feature.Pages, () => { }, feature.Draw) { Open = true };
             foreach (var (width, height, scale) in new[] { (1920, 1080, 1f), (2560, 1440, 1.25f), (3840, 2160, 2f) })
                 foreach (var theme in new[] { 0, 1, 2, 3, 4, 5, ThemeSpec.LiquidCrystalIndex })
